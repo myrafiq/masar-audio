@@ -22,7 +22,7 @@ for (const id of ids) {
   if (!p.pageimage) { none++; continue; }
   try {
     const f = (await api('commons.wikimedia.org', { titles: 'File:' + p.pageimage, prop: 'imageinfo', iiprop: 'url|extmetadata|mime', iiurlwidth: 960 })).pages?.[0]?.imageinfo?.[0], m = f?.extmetadata || {}, license = plain(m.LicenseShortName?.value);
-    if (!f?.thumburl?.startsWith('https://upload.wikimedia.org/') || f.mime !== 'image/jpeg' || !FREE.test(license) || NOT.test(license)) { none++; continue; }
+    if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(f?.thumburl || '') || f.mime !== 'image/jpeg' || !FREE.test(license) || NOT.test(license)) { none++; continue; }
     const r = await fetch(f.thumburl, { headers: UA, signal: AbortSignal.timeout(30000) }), b = Buffer.from(await r.arrayBuffer()); if (!r.ok || b[0] !== 0xff || b[1] !== 0xd8 || b.length > 1.5e6) throw new Error('image ' + r.status);
     await writeFile(new URL(id + '.jpg', DIR), b);
     const s = await fetch(f.thumburl.replace('/960px-', '/330px-'), { headers: UA, signal: AbortSignal.timeout(30000) }).then(async (x) => (x.ok ? Buffer.from(await x.arrayBuffer()) : b)).catch(() => b); await writeFile(new URL(id + '.s.jpg', DIR), s[0] === 0xff && s[1] === 0xd8 ? s : b); out.photos[id] = { by: plain(m.Artist?.value) || 'Wikimedia Commons', license, page: f.descriptionurl }; done++;
