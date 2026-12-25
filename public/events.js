@@ -1,0 +1,18 @@
+// Events worth planning a trip around. sure: the date is fixed or announced. Without dates (from null) only the usual month is known.
+const E = 'https://egypttravel.com/events/', C = 'https://cairo-calling.com/en/blog/egypt-events-calendar-2027';
+export const EVENTS = [
+  { id: 'marathon', g: 'luxor', from: '2027-01-08', to: '2027-01-08', ar: 'ماراثون الأقصر', en: 'Egyptian Marathon', at: ['من معبد حتشبسوت، 5 و12 و21 و42 كيلو. بيبدأ 7 الصبح.', 'From Hatshepsut’s temple: 5, 12, 21 and 42 km, starting at 7 am.'], source: C },
+  { id: 'bookfair', g: 'cairo', from: '2027-01-20', to: '2027-02-02', ar: 'معرض القاهرة للكتاب', en: 'Cairo International Book Fair', at: ['مركز مصر للمعارض بالتجمع الخامس. زحمة في الويك إند.', 'Egypt International Exhibition Center, New Cairo. Busy at weekends.'], source: 'https://www.dostor.org/5744546' },
+  { id: 'sun-feb', g: 'aswan', place: 'abu-simbel-temples', from: '2027-02-22', to: '2027-02-22', ar: 'تعامد الشمس على أبو سمبل', en: 'Abu Simbel sun alignment', at: ['الشمس بتنور قدس الأقداس حوالي 20 دقيقة بعد الشروق. روح من الفجر، والتذكرة أغلى في اليوم ده.', 'The sun lights the inner sanctuary for about 20 minutes after sunrise. Arrive before dawn; the ticket costs more that day.'], source: E },
+  { id: 'laff', g: 'luxor', from: '2027-03-28', to: '2027-04-03', ar: 'مهرجان الأقصر للسينما الأفريقية', en: 'Luxor African Film Festival', at: ['عروض في الأقصر، وبعضها في الهوا الطلق.', 'Screenings around Luxor, some in the open air.'], source: E },
+  { id: 'women', g: 'aswan', from: '2027-04-16', to: '2027-04-21', ar: 'مهرجان أسوان لأفلام المرأة', en: 'Aswan International Women Film Festival', at: ['أفلام وندوات في أسوان.', 'Films and talks in Aswan.'], source: E },
+  { id: 'sham', g: null, from: '2027-05-03', to: '2027-05-03', ar: 'شم النسيم', en: 'Sham el-Nessim', at: ['عيد الربيع في كل مصر: جناين وفسيخ وبيض ملون. الحدائق زحمة جدًا.', 'The spring holiday across Egypt: parks, salted fish and coloured eggs. Gardens are packed.'], source: C },
+  { id: 'eclipse', g: 'luxor', from: '2027-08-02', to: '2027-08-02', ar: 'كسوف كلي للشمس', en: 'Total solar eclipse', at: ['الأقصر من أحسن الأماكن لمشاهدته. ماتبصش للشمس من غير نضارة كسوف معتمدة. احجز من بدري.', 'Luxor is one of the best places to see it. Never look at the sun without certified eclipse glasses. Book early.'], source: C },
+  { id: 'citadel', g: 'cairo', place: 'saladin-citadel', from: null, month: 8, ar: 'مهرجان القلعة للموسيقى', en: 'Citadel Music Festival', at: ['حفلات في قلعة صلاح الدين. دورة 2026 كانت من 15 لـ24 أغسطس.', 'Concerts in the Citadel. The 2026 edition ran 15 to 24 August.'], source: 'https://www.dostor.org/5666684' },
+  { id: 'sun-oct', g: 'aswan', place: 'abu-simbel-temples', from: '2027-10-22', to: '2027-10-22', ar: 'تعامد الشمس على أبو سمبل', en: 'Abu Simbel sun alignment', at: ['المرة التانية في السنة. روح من الفجر.', 'The second time in the year. Arrive before dawn.'], source: E },
+  { id: 'gff', g: 'red-sea', place: 'el-gouna', from: null, month: 10, ar: 'مهرجان الجونة السينمائي', en: 'El Gouna Film Festival', at: ['أفلام ونجوم في الجونة. دورة 2026 كانت من 15 لـ23 أكتوبر.', 'Films and stars in El Gouna. The 2026 edition ran 15 to 23 October.'], source: E },
+  { id: 'ciff', g: 'cairo', place: 'cairo-opera-house', from: null, month: 11, ar: 'مهرجان القاهرة السينمائي', en: 'Cairo International Film Festival', at: ['معظم العروض في الأوبرا.', 'Most screenings are at the Opera House.'], source: C }
+];
+export const upcoming = (date) => EVENTS.filter((e) => !e.from || e.to >= date);
+// Events during a stay in one governorate (or everywhere).
+export const during = (g, from, to) => EVENTS.filter((e) => e.from && (!e.g || e.g === g) && e.from <= to && e.to >= from);
