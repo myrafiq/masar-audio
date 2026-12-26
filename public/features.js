@@ -18,7 +18,7 @@ export function features({ S, t, esc, nm, rtl, render, go, toast, oops, speakOut
     ${C.url ? `<img src="${C.url}" alt="" style="width:100%;max-height:52vh;object-fit:contain;border-radius:24px;background:var(--ink)">` : ''}
     ${C.busy ? `<p role="status"><b>${t('looking')}</b></p>` : ''}${C.text ? `<div class="card" style="background:var(--mist);font-size:1.12rem;line-height:1.75;white-space:pre-line" role="status">${esc(C.text)}</div><button class="btn quiet" data-act="seeSay">${t('readIt')}</button>` : ''}
     <label class="btn sun" style="position:relative">${icon.cam}${t(C.url ? 'another' : 'takePic')}<input id="seeFile" type="file" accept="image/*" capture="environment" style="position:absolute;inset:0;opacity:0;width:100%"></label><p class="small">${t('seeNote')}</p></div>`; };
-  const see = async (file) => { const C = S.see; if (!file) return; hush(); if (C.url) URL.revokeObjectURL(C.url); try { const b = await shrink(file); Object.assign(C, { url: URL.createObjectURL(b), busy: true, text: '' }); render(); C.text = await api.see(b, S.lang); C.busy = false; render(); } catch (e) { C.busy = false; render(); aiFail(e); } };
+  const see = async (file) => { const C = S.see; if (!file) return; hush(); if (C.url) URL.revokeObjectURL(C.url); try { const b = await shrink(file); Object.assign(C, { url: URL.createObjectURL(b), busy: true, text: '' }); render(); C.text = await api.see(b, S.lang); C.busy = false; render(); } catch (e) { C.busy = false; render(); if (e.message === 'no_ai') toast(t('seeOff')); else aiFail(e); } };
 
   /* translation between the visitor and an Egyptian */
   const mine = () => (S.lang === 'ar' ? 'en' : S.lang);
