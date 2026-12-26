@@ -198,7 +198,7 @@ function planView() {
   <button class="btn clay" data-act="changed">${t('chg')}</button><button class="btn quiet" data-act="sharePlan">${t('shPlan')}</button></div>`;
 }
 function makeView() {
-  const F = (S.form ||= { gov: 'cairo', days: 1, interests: [], type: ptype(), budget: '' }); F.start ||= api.now().min >= 960 ? dayDate(api.now().date, 1) : api.now().date; // a plan opened late starts tomorrow F.hot ??= hotMonth(F.start); const sn = seasonOn(F.start);
+  const F = (S.form ||= { gov: 'cairo', days: 1, interests: [], type: ptype(), budget: '' }); F.start ||= api.now().min >= 960 ? dayDate(api.now().date, 1) : api.now().date; F.hot ??= hotMonth(F.start); const sn = seasonOn(F.start);
   return `<div class="pad"><div class="col"><h1>${t(S.plan ? 'newPlan' : 'planEmpty')}</h1><p class="small">${t('planHow')}</p></div><label class="field">${t('where')}<select id="fgov">${GOVS.map((g) => `<option value="${g.id}" ${F.gov === g.id ? 'selected' : ''}>${esc(gname(g))}</option>`).join('')}</select></label>
   <label class="field">${t('goDate')}<input id="fdate" type="date" min="${api.now().date}" value="${esc(F.start)}"></label>${sn ? `<a class="card" href="#seasons" style="background:#FBEBC8;text-decoration:none;color:inherit"><b>${esc(rtl() ? sn.ar : sn.en)}</b><br>${t(sn.id === 'ramadan' ? 'seRam' : 'seEid')}</a>` : ''}
   <div class="field">${t('daysN')}<div class="chips">${[1, 2, 3, 4, 5].map((n) => `<button class="chip" data-act="fday" data-v="${n}" aria-pressed="${F.days === n}">${n}</button>`).join('')}</div></div>
