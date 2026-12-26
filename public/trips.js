@@ -124,7 +124,7 @@ export function trips({ S, t, esc, nm, rtl, render, go, toast, oops, hush, narra
 
   /* official tickets */
   const SHOP = { 'grand-egyptian-museum': 'https://tickets.gem.eg/', 'national-museum-of-egyptian-civilization': 'https://nmec.gov.eg/' };
-  const buy = (p) => (p.official && p.prices && !p.shut ? `<a class="btn" href="${SHOP[p.id] || 'https://egymonuments.com/'}" target="_blank" rel="noopener">${t('buy1')}</a><p class="small">${t(SHOP[p.id] ? 'buy3' : 'buy2')}</p>` : '');
+  const buy = (p) => (p.prices && !p.shut && (p.official || SHOP[p.id]) ? `<a class="btn" href="${SHOP[p.id] || 'https://egymonuments.com/'}" target="_blank" rel="noopener">${t('buy1')}</a><p class="small">${t(SHOP[p.id] ? 'buy3' : 'buy2')}</p>` : '');
   const walkOf = (id) => { const w = WALKS.find((x) => x.stops.includes(id)); return w ? `<a class="btn quiet" href="#walk-${w.id}">${t('wk1')}: ${name(w)}</a>` : ''; };
 
   const twice = (k) => { if (S.sureB === k) { S.sureB = null; return true; } S.sureB = k; render(); return false; };
