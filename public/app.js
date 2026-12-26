@@ -198,7 +198,7 @@ function planView() {
   <button class="btn clay" data-act="changed">${t('chg')}</button><button class="btn quiet" data-act="sharePlan">${t('shPlan')}</button></div>`;
 }
 function makeView() {
-  const F = (S.form ||= { gov: 'cairo', days: 1, interests: [], type: ptype(), budget: '' }); F.start ||= api.now().min >= 960 ? dayDate(api.now().date, 1) : api.now().date; F.hot ??= hotMonth(F.start); const sn = seasonOn(F.start);
+  const F = (S.form ||= { gov: 'cairo', days: 1, interests: [], type: ptype(), budget: '' }); if (!F.start) { const c = api.now(); F.start = c.min < 660 ? c.date : dayDate(c.date, 1); } F.hot ??= hotMonth(F.start); const sn = seasonOn(F.start);
   return `<div class="pad"><div class="col"><h1>${t(S.plan ? 'newPlan' : 'planEmpty')}</h1><p class="small">${t('planHow')}</p></div><label class="field">${t('where')}<select id="fgov">${GOVS.map((g) => `<option value="${g.id}" ${F.gov === g.id ? 'selected' : ''}>${esc(gname(g))}</option>`).join('')}</select></label>
   <label class="field">${t('goDate')}<input id="fdate" type="date" min="${api.now().date}" value="${esc(F.start)}"></label>${sn ? `<a class="card" href="#seasons" style="background:#FBEBC8;text-decoration:none;color:inherit"><b>${esc(rtl() ? sn.ar : sn.en)}</b><br>${t(sn.id === 'ramadan' ? 'seRam' : 'seEid')}</a>` : ''}
   <div class="field">${t('daysN')}<div class="chips">${[1, 2, 3, 4, 5].map((n) => `<button class="chip" data-act="fday" data-v="${n}" aria-pressed="${F.days === n}">${n}</button>`).join('')}</div></div>
@@ -338,6 +338,6 @@ addEventListener('scroll', () => requestAnimationFrame(sail), { passive: true })
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.id !== 'find';
 api.onChange(() => { S.st = null; if (!typing() && !S.room) { S.mine = null; if (location.hash === '#bookings') S.books = null; } if (!typing() && !voice.on && !location.hash.startsWith('#discover')) render(); });
 setLang(S.lang); render();
-if (!api.PREVIEW) media().then((m) => { for (const [id, [lat, lon]] of Object.entries(m.coords)) { const p = byId.get(id); if (p) Object.assign(p, { lat, lon, exact: true }); } });
+if (!api.PREVIEW) media().then((m) => { for (const [id, [lat, lon]] of Object.entries(m.coords)) { const p = byId.get(id); if (p && id !== 'al-muizz-street') Object.assign(p, { lat, lon, exact: true }); } });
 setTimeout(() => { const e = $('#splash'); if (!e) return; e.classList.add('off'); setTimeout(() => e.remove(), 500); }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 300 : 1300); api.connect(); api.auth.me().then((u) => { S.user = u; if (u && /^#(gate|stats|account|myhotel|join)/.test(location.hash)) render(); }).catch(() => {});
 if (!api.PREVIEW && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
