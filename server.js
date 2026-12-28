@@ -18,7 +18,7 @@ const scrypt = promisify(crypto.scrypt), ROOT = path.join(path.dirname(fileURLTo
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8' };
 const HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(self), screen-wake-lock=(self)'
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(self), screen-wake-lock=(self)'
 };
 const DAY = 864e5, sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 class Bad extends Error { constructor(status, code) { super(code); this.status = status; } }
@@ -80,9 +80,12 @@ export async function createApp(opt = {}) {
 
   const limit = (key, max, ms) => { const t = Date.now(), list = (hits.get(key) || []).filter((x) => t - x < ms); need(list.length < max, 'too_many', 429); list.push(t); hits.set(key, list); };
   const sweep = setInterval(() => { const t = Date.now(); for (const [k, v] of hits) if (t - v.at(-1) > 36e5) hits.delete(k); q('DELETE FROM sessions WHERE expires<?').run(t); q("UPDATE bookings SET name=NULL,phone=NULL,note=NULL WHERE name IS NOT NULL AND d_to<?").run(new Date(t - 30 * DAY).toISOString().slice(0, 10)); q('DELETE FROM tokens WHERE expires<?').run(t); if (seenDay !== cairoNow(clock).date) { seenDay = cairoNow(clock).date; seen.clear(); } q('DELETE FROM groups WHERE expires<?').run(t); q('UPDATE members SET lat=NULL,lon=NULL,seen=NULL WHERE seen<?').run(t - 72e5); }, 6e5); sweep.unref();
-  const ipOf = (req) => (env.TRUST_PROXY === '1' && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress;
+  const ipOf = (req) => { if (env.TRUST_PROXY !== '1') return req.socket.remoteAddress;
+    const cf = req.headers['cf-connecting-ip'], xf = req.headers['x-forwarded-for'];
+    return (typeof cf === 'string' && cf.trim()) || (typeof xf === 'string' && xf.split(',')[0].trim()) || req.socket.remoteAddress; };
 
-  const streams = new Set();
+  const site = (name, max, ms) => limit('site:' + name, max, ms); // one bucket per endpoint for the whole site
+  const streams = new Set(), streamsByIp = new Map();
   const push = (msg) => { for (const r of streams) r.write(`data: ${JSON.stringify(msg)}\n\n`); };
   // Today's reports, as numbers only. One alone is not shown: it takes two different visitors.
   const reports = () => { const o = {}; for (const r of q('SELECT place_id,kind,COUNT(*) n FROM claims WHERE date=? AND shown=1 GROUP BY place_id,kind HAVING n>1').all(cairoNow(clock).date)) (o[r.place_id] ||= {})[r.kind] = r.n; return o; };
@@ -135,7 +138,7 @@ export async function createApp(opt = {}) {
     },
     'POST /api/translate': async (b, u, req) => { limit('tr' + ipOf(req), 120, 36e5); return { text: await claude(trPrompt(text(b.q, 400, 1), pick(b.from, LANGS), pick(b.to, LANGS)), 500) }; },
     'GET /api/reviews': () => { const o = {}; for (const r of q("SELECT place_id,COUNT(*) n,AVG(stars) avg FROM reviews WHERE state='approved' GROUP BY place_id").all()) o[r.place_id] = { n: r.n, avg: r.avg, list: q("SELECT stars,text FROM reviews WHERE state='approved' AND place_id=? AND text<>'' ORDER BY id DESC LIMIT 5").all(r.place_id) }; return { reviews: o }; },
-    'POST /api/reviews': (b, u, req) => { limit('rev' + ipOf(req), 10, 36e5); const m = /^mentor-(\d{1,9})$/.exec(b.place || ''); need((byId.has(b.place) || (m && q("SELECT 1 FROM guides WHERE id=? AND state='approved'").get(Number(m[1])))) && Number.isInteger(b.stars) && b.stars >= 1 && b.stars <= 5); q('INSERT INTO reviews(place_id,stars,text,at) VALUES(?,?,?,?)').run(b.place, b.stars, text(b.text || '', 300), iso()); push({ claims: 1 }); return {}; },
+    'POST /api/reviews': (b, u, req) => { limit('rev' + ipOf(req), 10, 36e5); site('reviews', 200, 36e5); const m = /^mentor-(\d{1,9})$/.exec(b.place || ''); need((byId.has(b.place) || (m && q("SELECT 1 FROM guides WHERE id=? AND state='approved'").get(Number(m[1])))) && Number.isInteger(b.stars) && b.stars >= 1 && b.stars <= 5); q('INSERT INTO reviews(place_id,stars,text,at) VALUES(?,?,?,?)').run(b.place, b.stars, text(b.text || '', 300), iso()); push({ claims: 1 }); return {}; },
     'POST /api/reviews/state': (b, u) => { role(u, 'editor'); const s = pick(b.state, ['approved', 'rejected']); q('UPDATE reviews SET state=? WHERE id=?').run(s, Number(b.id)); audit(u, 'review', { id: b.id, state: s }); return {}; },
     // Group trip: a six-letter code to join, a secret token per member, a position only while the member shares it (2 hours at most).
     'POST /api/groups/new': (b, u, req) => { limit('grp' + ipOf(req), 10, 36e5); const code = Array.from(crypto.randomBytes(6), (x) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join(''), plan = b.plan ?? null; need(goodPlan(plan)); q('INSERT INTO groups VALUES(?,?,?)').run(code, plan && JSON.stringify(plan), Date.now() + 14 * DAY); return enter(code, b.name); },
@@ -150,7 +153,7 @@ export async function createApp(opt = {}) {
     'GET /api/me': (b, u) => ({ user: show(u) }),
     'POST /api/register': async (b, u, req, res) => {
       limit('reg' + ipOf(req), 10, 36e5); const email = mail(b.email), pw = text(b.password, 200, 10);
-      need(!q('SELECT 1 FROM users WHERE email=?').get(email), 'taken', 409);
+      if (q('SELECT 1 FROM users WHERE email=?').get(email)) return { notice: 'check_mail' }; // same answer whether or not the address is known
       const r = q("INSERT INTO users(email,pass,role,created) VALUES(?,?,'visitor',?)").run(email, await hashPassword(pw), iso());
       start(res, r.lastInsertRowid); await sendLink(r.lastInsertRowid, email, 'verify', b.lang).catch(() => {}); return { user: { email, role: 'visitor', place: null, verified: false } };
     },
@@ -171,7 +174,7 @@ export async function createApp(opt = {}) {
 
     // "Someone told me...": answered from the record, stored with no name, device or address.
     'POST /api/claims': (b, u, req) => {
-      limit('claim' + ipOf(req), 40, 36e5); const p = byId.get(b.place); need(p); const kind = pick(b.kind, ['closed', 'price', 'guide', 'entrance']);
+      limit('claim' + ipOf(req), 40, 36e5); site('claims', 300, 36e5); const p = byId.get(b.place); need(p); const kind = pick(b.kind, ['closed', 'price', 'guide', 'entrance']);
       const now = cairoNow(clock), r = check(p, statuses()[p.id], now), amount = kind === 'price' && Number.isInteger(b.amount) && b.amount >= 0 && b.amount < 1e6 ? b.amount : null;
       const who = sha([salt, ipOf(req), p.id, kind, now.date].join('|')), first = !seen.has(who); seen.add(who);
       q('INSERT INTO claims(place_id,kind,answer,amount,date,at,shown) VALUES(?,?,?,?,?,?,?)').run(p.id, kind, r.answer, amount, now.date, iso(), first ? 1 : 0); push({ claims: 1, reports: reports() }); return { result: r };
@@ -192,7 +195,7 @@ export async function createApp(opt = {}) {
     // Guides: listed only after an editor has checked the licence number, which is never sent to visitors.
     'GET /api/guides': () => ({ guides: q("SELECT id,gov,name,phone,langs,price,about,demo FROM guides WHERE state='approved' ORDER BY demo, id DESC LIMIT 500").all() }),
     'POST /api/guides': (b, u, req) => {
-      limit('guides' + ipOf(req), 5, 36e5); need(GOVS.some((g) => g.id === b.gov)); const phone = text(b.phone, 20, 7), licence = text(b.licence, 30, 2); need(/^[+\d][\d\s-]+$/.test(phone));
+      limit('guides' + ipOf(req), 5, 36e5); site('guides', 100, 36e5); need(GOVS.some((g) => g.id === b.gov)); const phone = text(b.phone, 20, 7), licence = text(b.licence, 30, 2); need(/^[+\d][\d\s-]+$/.test(phone));
       need(Array.isArray(b.langs) && b.langs.length > 0 && b.langs.length <= LANGS.length); const langs = [...new Set(b.langs.map((l) => pick(l, LANGS)))].join(',');
       const price = b.price == null || b.price === '' ? null : Number(b.price); need(price === null || (Number.isInteger(price) && price > 0 && price < 1e5));
       q('INSERT INTO guides(gov,name,licence,phone,langs,price,about,at) VALUES(?,?,?,?,?,?,?,?)').run(b.gov, text(b.name, 80, 4), licence, phone, langs, price, text(b.about || '', 200), iso()); push({ claims: 1 }); return {};
@@ -211,7 +214,7 @@ export async function createApp(opt = {}) {
     },
     // A request, not a payment: the hotel confirms, and the guest pays there. The guest follows it with a secret reference.
     'POST /api/bookings': (b, u, req) => {
-      limit('book' + ipOf(req), 6, 36e5); const n = stay(b.from, b.to), r = q("SELECT r.*,h.name hotel,h.owner FROM rooms r JOIN hotels h ON h.id=r.hotel_id WHERE r.id=? AND r.live=1 AND h.state='approved'").get(Number(b.room)); need(r, 'not_found', 404);
+      limit('book' + ipOf(req), 6, 36e5); site('bookings', 200, 36e5); const n = stay(b.from, b.to), r = q("SELECT r.*,h.name hotel,h.owner FROM rooms r JOIN hotels h ON h.id=r.hotel_id WHERE r.id=? AND r.live=1 AND h.state='approved'").get(Number(b.room)); need(r, 'not_found', 404);
       need(Number.isInteger(b.guests) && b.guests >= 1 && b.guests <= r.guests, 'bad_guests'); need(free(r.count, held(r.id), b.from, b.to) > 0, 'full', 409); const phone = text(b.phone, 20, 7); need(/^[+\d][\d\s-]+$/.test(phone)); const ref = crypto.randomBytes(18).toString('base64url');
       q("INSERT INTO bookings(ref,hotel_id,room_id,d_from,d_to,guests,name,phone,note,total,state,at) VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?)").run(sha(ref), r.hotel_id, r.id, b.from, b.to, b.guests, text(b.name, 80, 2), phone, text(b.note || '', 300), r.price * n, iso()); push({ claims: 1 });
       const o = r.owner && q('SELECT email FROM users WHERE id=?').get(r.owner); if (o && env.RESEND_API_KEY && env.MAIL_FROM) send(o.email, 'طلب حجز جديد من مسار', `${r.hotel}: ${r.name}\n${b.from} - ${b.to}\n\n${home}/#myhotel`).catch((e) => console.error(String(e.message)));
@@ -227,7 +230,10 @@ export async function createApp(opt = {}) {
     },
     'POST /api/myhotel/room/delete': (b, u) => { const h = myHotel(u, b.hotel); need(q('UPDATE rooms SET live=0 WHERE id=? AND hotel_id=?').run(Number(b.id), h.id).changes, 'not_found', 404); return {}; },
     'POST /api/myhotel/booking': (b, u) => { // confirm, decline, or cancel later; a confirmation checks the rooms again
-      const x = q('SELECT * FROM bookings WHERE id=?').get(Number(b.id)); need(x, 'not_found', 404); myHotel(u, x.hotel_id); const s = pick(b.state, ['confirmed', 'declined']); need(x.state === 'pending' || (x.state !== 'cancelled' && s === 'declined'), 'bad_state', 409);
+      const x = q('SELECT * FROM bookings WHERE id=?').get(Number(b.id));
+      const mine = !!x && (() => { try { myHotel(u, x.hotel_id); return true; } catch { return false; } })();
+      need(mine, 'not_found', 404); // not yours looks the same as not there
+      const s = pick(b.state, ['confirmed', 'declined']); need(x.state === 'pending' || (x.state !== 'cancelled' && s === 'declined'), 'bad_state', 409);
       if (s === 'confirmed') { const r = q('SELECT count FROM rooms WHERE id=? AND live=1').get(x.room_id); need(r && free(r.count, held(x.room_id, x.id), x.d_from, x.d_to) >= x.qty, 'full', 409); }
       q('UPDATE bookings SET state=? WHERE id=?').run(s, x.id); audit(u, 'booking', { id: x.id, state: s }); push({ claims: 1 }); return {};
     },
@@ -253,7 +259,7 @@ export async function createApp(opt = {}) {
     for (const k in HEADERS) res.setHeader(k, HEADERS[k]); if (prod) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try {
       const url = new URL(req.url, 'http://x');
-      if (url.pathname === '/api/events' && req.method === 'GET') { need(streams.size < 2000, 'busy', 503); res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.write('retry: 3000\n\n'); streams.add(res); const beat = setInterval(() => res.write(': \n\n'), 25000); req.on('close', () => { clearInterval(beat); streams.delete(res); }); return; }
+      if (url.pathname === '/api/events' && req.method === 'GET') { need(streams.size < 2000, 'busy', 503); const ip = ipOf(req); need((streamsByIp.get(ip) || 0) < 4, 'too_many', 429); streamsByIp.set(ip, (streamsByIp.get(ip) || 0) + 1); res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.write('retry: 3000\n\n'); streams.add(res); const beat = setInterval(() => res.write(': \n\n'), 25000); req.on('close', () => { clearInterval(beat); streams.delete(res); const n = (streamsByIp.get(ip) || 1) - 1; if (n > 0) streamsByIp.set(ip, n); else streamsByIp.delete(ip); }); return; }
       if (url.pathname.startsWith('/api/')) {
         const fn = routes[`${req.method} ${url.pathname}`]; need(fn, 'not_found', 404); let b = {};
         if (req.method !== 'GET') { const o = req.headers.origin; need(!o || new URL(o).host === req.headers.host, 'origin', 403); need((req.headers['content-type'] || '').startsWith('application/json'), 'json_only', 415); b = await body(req); }

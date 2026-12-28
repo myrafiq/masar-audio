@@ -186,7 +186,7 @@ test('hotels: rooms, requests, no double booking, and nobody else sees the guest
   const a = await call('POST', '/bookings', ask), b = await call('POST', '/bookings', { ...ask, name: 'Bob' }); assert.equal(a.total, 2000); assert.equal(a.nights, 2);
   assert.equal((await call('GET', '/myhotel', null, other)).hotels.length, 0); assert.equal((await call('GET', '/myhotel')).status, 401);
   const [x, y] = (await call('GET', '/myhotel', null, own)).hotels[0].bookings.sort((m, n) => m.id - n.id); assert.equal(x.name, 'Anna');
-  assert.equal((await call('POST', '/myhotel/booking', { id: x.id, state: 'confirmed' }, other)).status, 403);
+  assert.equal((await call('POST', '/myhotel/booking', { id: x.id, state: 'confirmed' }, other)).status, 404, 'a booking that is not yours looks like one that is not there');
   assert.equal((await call('POST', '/myhotel/booking', { id: x.id, state: 'confirmed' }, own)).status, 200);
   assert.equal((await call('POST', '/myhotel/booking', { id: y.id, state: 'confirmed' }, own)).error, 'full', 'the one room cannot be sold twice');
   assert.equal((await call('POST', '/bookings', ask)).error, 'full'); assert.equal((await call('POST', '/hotels/rooms', { hotel: h.id, from: day(7), to: day(8) })).rooms[0].free, 1, 'the leaving day is free');
