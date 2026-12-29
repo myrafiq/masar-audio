@@ -20,7 +20,7 @@ const sky = () => { const m = api.now().min / 60; return m < 5 || m >= 19 ? 'nig
 const $ = (s, r = document) => r.querySelector(s), app = $('#app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const S = { lang: api.load('lang', null), plan: api.load('plan', null), likes: api.load('likes', []), big: api.load('big', false), nat: api.load('nat', null), stu: api.load('stu', false), user: null, day: 0, told: {}, kept: api.load('kept', []), talk: [], alt: null, find: '', hotels: null };
-if (S.plan && !S.plan.days?.every((d) => d.items.every((i) => byId.has(i.id)))) S.plan = null;
+if (S.plan && !(Array.isArray(S.plan.days) && S.plan.days.every((d) => Array.isArray(d?.items) && d.items.every((i) => i && byId.has(i.id))))) S.plan = null; // a plan saved by an older version must not break the start
 // The first visit takes the phone's own language; the globe button changes it.
 if (!LANGS.includes(S.lang)) S.lang = (navigator.languages || [navigator.language]).map((l) => String(l).slice(0, 2).toLowerCase()).find((l) => LANGS.includes(l)) || 'en';
 let t = pickText(S.lang);
