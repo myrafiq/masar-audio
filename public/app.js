@@ -337,7 +337,15 @@ document.addEventListener('submit', async (e) => {
 addEventListener('scroll', () => requestAnimationFrame(sail), { passive: true }); addEventListener('resize', sail); addEventListener('hashchange', render); addEventListener('online', () => { api.refresh(); render(); }); addEventListener('offline', render);
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.id !== 'find';
 api.onChange(() => { S.st = null; if (!typing() && !S.room) { S.mine = null; if (location.hash === '#bookings') S.books = null; } if (!typing() && !voice.on && !location.hash.startsWith('#discover')) render(); });
-setLang(S.lang); render();
-if (!api.PREVIEW) media().then((m) => { for (const [id, [lat, lon]] of Object.entries(m.coords)) { const p = byId.get(id); if (p && id !== 'al-muizz-street') Object.assign(p, { lat, lon, exact: true }); } });
-setTimeout(() => { const e = $('#splash'); if (!e) return; e.classList.add('off'); setTimeout(() => e.remove(), 500); }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 300 : 1300); api.connect(); api.auth.me().then((u) => { S.user = u; if (u && /^#(gate|stats|account|myhotel|join)/.test(location.hash)) render(); }).catch(() => {});
-if (!api.PREVIEW && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+function boot() {
+  setLang(S.lang); render();
+  if (!api.PREVIEW) media().then((m) => { for (const [id, [lat, lon]] of Object.entries(m.coords)) { const p = byId.get(id); if (p && id !== 'al-muizz-street') Object.assign(p, { lat, lon, exact: true }); } });
+  api.connect(); api.auth.me().then((u) => { S.user = u; if (u && /^#(gate|stats|account|myhotel|join)/.test(location.hash)) render(); }).catch(() => {});
+  if (!api.PREVIEW && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+try { boot(); } catch (e) { // a saved copy from an older version can be unusable: open the app clean instead of leaving the splash up
+  console.error('boot', e);
+  try { Object.keys(localStorage).filter((k) => k.startsWith('masar.') && k !== 'masar.lang').forEach((k) => localStorage.removeItem(k)); } catch {}
+  Object.assign(S, { plan: null, likes: [], kept: [], find: '', making: false, alt: null, day: 0, told: {} });
+  try { setLang(S.lang); render(); } catch {}
+}
