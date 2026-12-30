@@ -3,6 +3,8 @@ import { free, nights } from './stay.js';
 import { check, cairoNow, byId, answer } from './core.js';
 import { STORIES } from './stories.js';
 import { seePrompt, trPrompt } from './prompts.js';
+import { FOOD } from './food.js';
+import { GOVS } from './data.js';
 export const PREVIEW = !!globalThis.MASAR_PREVIEW;
 const listeners = new Set();
 export const onChange = (f) => listeners.add(f);
@@ -40,7 +42,22 @@ export async function gate(b) {
   if (b.state === 'closed' && !b.reason) throw new Error('reason');
   const n = now(); live.statuses = { ...live.statuses, [b.place]: { ...b, date: n.date, at: live.clock } }; tell();
 }
+/* "Where do I eat?" is answered from the restaurant list. The place guide knows sights only and would name a museum instead. */
+const flat = (s) => String(s || '').toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+const EAT = /^(و|ف|ب|ل)?(ال|لل)?(مطعم|مطاعم|اكل|اكله|اكلات|ناكل|تاكل|هاكل|هناكل|اتغدي|نتغدي|اتعشي|نتعشي|افطر|نفطر|سمك|كشري|كباب|مشويات)$/, EAT_EN = /\b(restaurants?|eat|eating|food|lunch|dinner|breakfast|seafood|koshary)\b/;
+const TOWNS = { 'red-sea': ['غردقه', 'hurghada', 'مرسي علم', 'marsa alam', 'الجونه', 'gouna', 'سفاجا', 'القصير'], 'south-sinai': ['شرم', 'sharm', 'دهب', 'dahab', 'نويبع', 'nuweiba', 'طابا'], matrouh: ['سيوه', 'siwa', 'علمين', 'alamein'], dakahlia: ['منصوره', 'mansoura'], gharbia: ['طنطا', 'tanta'], sharqia: ['زقازيق', 'zagazig'], damietta: ['راس البر', 'ras el bar'], beheira: ['دمنهور', 'damanhour', 'رشيد', 'rosetta'], monufia: ['شبين', 'shebin'], qalyubia: ['بنها', 'benha'], 'north-sinai': ['عريش', 'arish'], 'new-valley': ['داخله', 'dakhla', 'خارجه', 'kharga'], alexandria: ['اسكندريه'], cairo: ['زمالك', 'zamalek', 'وسط البلد'] };
+export function eatAnswer(q, lang) {
+  const s = flat(q); if (!s.split(/[^\u0621-\u064Aa-z0-9-]+/).some((w) => EAT.test(w)) && !EAT_EN.test(s)) return null;
+  const ar = lang === 'ar', bare = (n) => flat(n).replace(/^ال/, ''), g = GOVS.find((x) => (TOWNS[x.id] || []).some((n) => s.includes(n))) || GOVS.find((x) => (bare(x.ar).length > 3 ? s.includes(bare(x.ar)) : ` ${s} `.includes(` ${bare(x.ar)} `)) || s.includes(flat(x.en)));
+  if (!g) return { kind: 'eat', text: ar ? 'قولي في أنهي محافظة أو مدينة، وهقولك على مطاعم معروفة هناك.' : 'Tell me which city or governorate, and I will name well-known restaurants there.' };
+  const all = FOOD[g.id] || [], fish = /سمك|جمبري|fish|seafood/.test(s) ? all.filter((r) => /سمك|بحري|جمبري/.test(r.what[0])) : [], town = (TOWNS[g.id] || []).find((n) => s.includes(n));
+  let pick = fish.length ? fish : all; const there = town ? pick.filter((r) => flat(r.ar + ' ' + r.en).includes(town)) : []; if (there.length) pick = there;
+  if (!pick.length) return { kind: 'eat', text: ar ? `مفيش عندنا مطعم مسجل في ${g.ar} لسه. بص على صفحة الأكل.` : `We have no restaurant recorded in ${g.en} yet. See the Food page.` };
+  const names = pick.slice(0, 3).map((r) => (ar ? `${r.ar} (${r.what[0]})` : `${r.en} (${r.what[1]})`));
+  return { kind: 'eat', text: ar ? `مطاعم معروفة في ${g.ar}: ${names.join('، ')}. إحنا ماجربناهاش، فبص على التقييمات قبل ما تروح.` : `Known restaurants in ${g.en}: ${names.join('; ')}. We have not tried them, so check recent reviews first.` };
+}
 export async function guide(q, place, lang) {
+  const eat = eatAnswer(q, lang); if (eat) return eat;
   if (!PREVIEW) try { return (await call('POST', '/guide', { q, place, lang })).answer; } catch (e) { if (e.status === 429) throw e; }
   return answer(q, place, STORIES, lang);
 }
