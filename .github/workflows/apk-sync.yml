@@ -1,0 +1,31 @@
+# Keeps the two APK paths that the shared short links point at on the newest build.
+# Run it by hand after publishing a new masar-<version>.apk under public/download/.
+name: apk-sync
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: APK file to copy (under public/download/)
+        default: masar-1.6.apk
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the build over the two short-link paths
+        run: |
+          set -e
+          src="public/download/${{ inputs.source }}"
+          test -f "$src"
+          cp "$src" public/download/masar-1.1.apk
+          cp "$src" public/download/masar-1.2.apk
+      - name: Commit
+        run: |
+          set -e
+          git config user.name "masar-bot"
+          git config user.email "masar-bot@users.noreply.github.com"
+          git add public/download/masar-1.1.apk public/download/masar-1.2.apk
+          git diff --cached --quiet || git commit -m "APK: point both short-link paths at ${{ inputs.source }}"
+          git push
