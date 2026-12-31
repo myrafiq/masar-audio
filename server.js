@@ -18,8 +18,9 @@ const scrypt = promisify(crypto.scrypt), ROOT = path.join(path.dirname(fileURLTo
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8' };
 const HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(self), screen-wake-lock=(self)'
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(self), screen-wake-lock=(self)'
 };
+const PAGES = ['https://myrafiq.github.io', 'https://ahmedg01046-code.github.io'];
 const DAY = 864e5, sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 class Bad extends Error { constructor(status, code) { super(code); this.status = status; } }
 const need = (ok, code = 'bad_input', status = 400) => { if (!ok) throw new Bad(status, code); };
@@ -91,7 +92,7 @@ export async function createApp(opt = {}) {
   const reports = () => { const o = {}; for (const r of q('SELECT place_id,kind,COUNT(*) n FROM claims WHERE date=? AND shown=1 GROUP BY place_id,kind HAVING n>1').all(cairoNow(clock).date)) (o[r.place_id] ||= {})[r.kind] = r.n; return o; };
   const statuses = () => Object.fromEntries(q('SELECT place_id,date,state,crowd,note,reason,source,at FROM daily_status WHERE date=?').all(cairoNow(clock).date).map((r) => [r.place_id, r]));
 
-  const cookie = (v, age) => `sid=${v}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${prod ? '; Secure' : ''}`;
+  const cookie = (v, age) => `sid=${v}; HttpOnly; SameSite=None; Path=/; Max-Age=${age}${prod ? '; Secure' : ''}`;
   const me = (req) => { const t = /(?:^|; )sid=([\w-]{20,})/.exec(req.headers.cookie || '')?.[1]; return t ? q('SELECT u.id,u.email,u.role,u.place_id,u.verified FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?').get(sha(t), Date.now()) : null; };
   const start = (res, id) => { const t = crypto.randomBytes(32).toString('base64url'); q('INSERT INTO sessions VALUES(?,?,?)').run(sha(t), id, Date.now() + 14 * DAY); res.setHeader('Set-Cookie', cookie(t, 14 * 86400)); };
   const role = (u, ...r) => { need(u, 'login', 401); need(r.includes(u.role), 'forbidden', 403); return u; };
@@ -257,12 +258,18 @@ export async function createApp(opt = {}) {
 
   const server = http.createServer(async (req, res) => {
     for (const k in HEADERS) res.setHeader(k, HEADERS[k]); if (prod) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    // The app is also served as a static copy on GitHub Pages; that copy calls this API from another origin.
+    res.setHeader('Vary', 'Origin');
+    const origin = req.headers.origin || '';
+    const cross = (() => { try { return !!origin && (new URL(origin).host === req.headers.host || PAGES.includes(origin)); } catch { return false; } })();
+    if (cross) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Access-Control-Allow-Credentials', 'true'); res.setHeader('Access-Control-Allow-Headers', 'content-type'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS'); res.setHeader('Access-Control-Max-Age', '600'); }
+    if (req.method === 'OPTIONS') { res.writeHead(cross ? 204 : 403); return res.end(); }
     try {
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/api/events' && req.method === 'GET') { need(streams.size < 2000, 'busy', 503); const ip = ipOf(req); need((streamsByIp.get(ip) || 0) < 4, 'too_many', 429); streamsByIp.set(ip, (streamsByIp.get(ip) || 0) + 1); res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' }); res.write('retry: 3000\n\n'); streams.add(res); const beat = setInterval(() => res.write(': \n\n'), 25000); req.on('close', () => { clearInterval(beat); streams.delete(res); const n = (streamsByIp.get(ip) || 1) - 1; if (n > 0) streamsByIp.set(ip, n); else streamsByIp.delete(ip); }); return; }
       if (url.pathname.startsWith('/api/')) {
         const fn = routes[`${req.method} ${url.pathname}`]; need(fn, 'not_found', 404); let b = {};
-        if (req.method !== 'GET') { const o = req.headers.origin; need(!o || new URL(o).host === req.headers.host, 'origin', 403); need((req.headers['content-type'] || '').startsWith('application/json'), 'json_only', 415); b = await body(req); }
+        if (req.method !== 'GET') { const o = req.headers.origin; need(!o || cross, 'origin', 403); need((req.headers['content-type'] || '').startsWith('application/json'), 'json_only', 415); b = await body(req); }
         return json(res, 200, await fn(b, me(req), req, res));
       }
       need(req.method === 'GET' || req.method === 'HEAD', 'method', 405);
