@@ -21,6 +21,7 @@ const HEADERS = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(self), screen-wake-lock=(self)'
 };
 const PAGES = ['https://myrafiq.github.io', 'https://ahmedg01046-code.github.io'];
+const PAGES_APP = 'https://myrafiq.github.io/masar-audio/';
 const DAY = 864e5, sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 class Bad extends Error { constructor(status, code) { super(code); this.status = status; } }
 const need = (ok, code = 'bad_input', status = 400) => { if (!ok) throw new Bad(status, code); };
@@ -273,6 +274,9 @@ export async function createApp(opt = {}) {
         return json(res, 200, await fn(b, me(req), req, res));
       }
       need(req.method === 'GET' || req.method === 'HEAD', 'method', 405);
+      // The app itself now lives on GitHub Pages; this address only redirects to it, so old short links keep working.
+      // ?direct=1 serves the copy here, for the Android app's fallback and for anyone testing this server.
+      if ((url.pathname === '/' || url.pathname === '/index.html') && !url.searchParams.has('direct') && /text\/html/.test(req.headers.accept || '')) { res.writeHead(302, { Location: PAGES_APP, 'Cache-Control': 'no-store' }); return res.end(); }
       const f = path.normalize(path.join(ROOT, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname))); need(f.startsWith(ROOT + path.sep) && TYPES[path.extname(f)], 'not_found', 404);
       const data = await readFile(f).catch(() => { throw new Bad(404, 'not_found'); });
       if (f.endsWith('.mp3')) { // Safari only plays sound from servers that answer range requests
