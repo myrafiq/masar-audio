@@ -17,6 +17,15 @@
 <main id="app" tabindex="-1"></main>
 <nav id="dock"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
+<script>
+/* The Android app is a WebView. A saved service worker there can hold the first page load and never finish it,
+   so the WebView runs online-only and drops any copy it saved before. Chrome and other browsers keep the offline app. */
+(function () {
+  if (!navigator.serviceWorker || !/; wv\)/.test(navigator.userAgent)) return;
+  try { navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }).catch(function () {}); } catch (e) {}
+  try { navigator.serviceWorker.register = function () { return Promise.reject(new Error('webview')); }; } catch (e) {}
+})();
+</script>
 <script src="boot.js"></script>
 <script type="module" src="app.js"></script>
 </body>
