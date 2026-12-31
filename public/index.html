@@ -18,6 +18,25 @@
 <nav id="dock"></nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
+/* The app is also published as a static copy on GitHub Pages. There, calls to /api go to the server on Render,
+   and the session cookie travels with them; on the server itself everything stays relative. */
+(function () {
+  var API = /\.github\.io$/.test(location.host) ? 'https://masar-audio.onrender.com' : (globalThis.MASAR_API || '');
+  if (!API) return;
+  var f = window.fetch;
+  window.fetch = function (u, o) {
+    if (typeof u === 'string' && u.indexOf('/api') === 0) { u = API + u; o = Object.assign({ credentials: 'include' }, o || {}); }
+    return f.call(this, u, o);
+  };
+  var E = window.EventSource;
+  if (E) {
+    var N = function (u, o) { return new E(typeof u === 'string' && u.indexOf('/api') === 0 ? API + u : u, o); };
+    N.prototype = E.prototype;
+    window.EventSource = N;
+  }
+})();
+</script>
+<script>
 /* The Android app is a WebView. A saved service worker there can hold the first page load and never finish it,
    so the WebView runs online-only and drops any copy it saved before. Chrome and other browsers keep the offline app. */
 (function () {
